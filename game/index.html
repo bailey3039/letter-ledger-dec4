@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LETTER LEDGER — Buy letters. Sell words.</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #F5EFE0; color: #1F2937;
+    font-family: Georgia, 'Times New Roman', serif;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; padding: 12px;
+  }
+  #app {
+    width: 100%; max-width: 860px; background: #FFFDF5;
+    border: 2px solid #1F2937; border-radius: 10px;
+    box-shadow: 0 6px 0 #D8CDB2; padding: 18px 22px 14px;
+    position: relative; overflow: hidden;
+  }
+  #app::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(to bottom, transparent 0 31px, rgba(31,41,55,0.05) 31px 32px);
+  }
+  .screen { display: none; position: relative; z-index: 1; }
+  .screen.active { display: block; }
+  h1 { font-size: 52px; letter-spacing: 4px; text-align: center; line-height: 1.05; }
+  h1 .gold { color: #B45309; }
+  .subtitle { text-align: center; font-style: italic; font-size: 20px; margin: 6px 0 14px; color: #4B5563; }
+  .howto { text-align: center; font-size: 19px; font-weight: bold; letter-spacing: 1px; margin-bottom: 6px; }
+  .howto-sub { text-align: center; font-size: 15px; color: #4B5563; margin-bottom: 14px; }
+  .market-today {
+    border: 1px dashed #1F2937; border-radius: 8px; padding: 10px 14px;
+    max-width: 560px; margin: 0 auto 14px; text-align: center; background: #F5EFE0;
+  }
+  .market-today h3 { font-size: 15px; letter-spacing: 2px; margin-bottom: 6px; }
+  .market-today .prices { font-size: 15px; line-height: 1.7; }
+  .best { text-align: center; font-size: 16px; margin-bottom: 14px; }
+  .best b { color: #B45309; }
+  .press { text-align: center; font-size: 19px; font-weight: bold; letter-spacing: 2px;
+    border: 2px solid #166534; color: #166534; border-radius: 8px;
+    padding: 10px; max-width: 420px; margin: 0 auto 10px; background: #fff; cursor: pointer; }
+  .keys-hint { text-align: center; font-size: 13px; color: #6B7280; line-height: 1.6; }
+  /* HUD */
+  .hud { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+  .hud .left, .hud .right { font-size: 22px; font-weight: bold; line-height: 1.35; }
+  .hud .right { text-align: right; }
+  .hud .small { font-size: 13px; font-weight: normal; color: #4B5563; }
+  .hud .round { font-size: 15px; letter-spacing: 1px; text-align: center; }
+  .hud .round b { color: #B45309; }
+  .market-label, .hand-label, .sold-label { font-size: 13px; letter-spacing: 2px; color: #4B5563; margin: 8px 0 6px; }
+  .market { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .card {
+    width: 74px; height: 84px; background: #fff; border: 2px solid #1F2937; border-radius: 8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; position: relative; user-select: none;
+  }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 3px 0 #D8CDB2; }
+  .card .num { position: absolute; top: 3px; left: 6px; font-size: 11px; color: #9CA3AF; font-family: monospace; }
+  .card .letter { font-size: 34px; font-weight: bold; line-height: 1; }
+  .card .price { font-size: 13px; color: #B45309; font-weight: bold; margin-top: 4px; }
+  .card.soldout { opacity: 0.35; cursor: default; }
+  .card.soldout:hover { transform: none; box-shadow: none; }
+  .card.cant { opacity: 0.55; }
+  .hand { display: flex; gap: 6px; min-height: 56px; align-items: center; flex-wrap: wrap;
+    border: 1px dashed #9CA3AF; border-radius: 8px; padding: 6px 10px; background: #F5EFE0; }
+  .hand .tile {
+    min-width: 40px; height: 42px; background: #F59E0B; color: #1F2937; border: 2px solid #1F2937;
+    border-radius: 6px; display: flex; align-items: center; justify-content: center;
+    font-size: 24px; font-weight: bold;
+  }
+  .hand .empty { color: #9CA3AF; font-size: 14px; font-style: italic; }
+  .word-row { display: flex; align-items: center; gap: 14px; margin-top: 10px; flex-wrap: wrap; }
+  .current-word {
+    font-size: 40px; font-weight: bold; letter-spacing: 6px; min-height: 52px;
+    border-bottom: 3px solid #1F2937; padding: 0 8px; min-width: 220px; text-align: center;
+    position: relative;
+  }
+  .current-word .cursor { display: inline-block; width: 3px; height: 36px; background: #1F2937;
+    vertical-align: middle; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .preview { font-size: 15px; line-height: 1.5; color: #374151; }
+  .preview b { color: #166534; }
+  .stamp {
+    display: none; color: #DC2626; border: 3px solid #DC2626; border-radius: 6px;
+    font-size: 26px; font-weight: bold; letter-spacing: 3px; padding: 2px 10px;
+    transform: rotate(-8deg); text-transform: uppercase;
+  }
+  .stamp.show { display: inline-block; animation: stampIn 0.25s ease-out; }
+  @keyframes stampIn { 0% { transform: rotate(-8deg) scale(2.2); opacity: 0; } 100% { transform: rotate(-8deg) scale(1); opacity: 1; } }
+  .message { min-height: 24px; font-size: 16px; font-weight: bold; margin-top: 8px; text-align: center; }
+  .message.err { color: #DC2626; }
+  .message.ok { color: #166534; }
+  .sold-list { list-style: none; font-size: 15px; line-height: 1.6; }
+  .sold-list li { display: flex; justify-content: space-between; max-width: 420px; border-bottom: 1px dotted #D8CDB2; }
+  .sold-list .pts { font-weight: bold; color: #166534; }
+  .controls { text-align: center; font-size: 12px; color: #6B7280; margin-top: 10px; line-height: 1.6; }
+  button.btn {
+    font-family: inherit; font-size: 17px; font-weight: bold; letter-spacing: 1px;
+    background: #166534; color: #fff; border: 2px solid #1F2937; border-radius: 8px;
+    padding: 10px 22px; cursor: pointer; margin: 4px;
+  }
+  button.btn:hover { background: #15803D; }
+  /* Results */
+  .rating { text-align: center; font-size: 44px; font-weight: bold; letter-spacing: 3px; color: #B45309; margin: 8px 0; }
+  .result-big { text-align: center; font-size: 26px; font-weight: bold; margin: 6px 0; }
+  .result-line { text-align: center; font-size: 18px; margin: 4px 0; }
+  .result-line b { color: #166534; }
+  #pauseOverlay {
+    display: none; position: absolute; inset: 0; background: rgba(245,239,224,0.92); z-index: 5;
+    align-items: center; justify-content: center; flex-direction: column; text-align: center;
+  }
+  #pauseOverlay.show { display: flex; }
+  #pauseOverlay h2 { font-size: 40px; letter-spacing: 4px; }
+  #selftest-output { font-family: monospace; font-size: 12px; white-space: pre-wrap; margin-top: 10px; color: #374151; }
+  @media (max-width: 600px) {
+    h1 { font-size: 36px; } .card { width: 56px; height: 68px; } .card .letter { font-size: 26px; }
+    .current-word { font-size: 30px; min-width: 160px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- TITLE SCREEN -->
+  <div id="titleScreen" class="screen active">
+    <h1>LETTER <span class="gold">LEDGER</span></h1>
+    <div class="subtitle">Buy letters. Sell words.</div>
+    <div class="howto">BUY LETTERS &middot; SPELL WORDS &middot; SELL FOR COINS</div>
+    <div class="howto-sub">Type to spell, Enter to sell. Longer words pay more.</div>
+    <div class="market-today">
+      <h3>TODAY&rsquo;S MARKET PRICES &mdash; <span id="todayDate"></span></h3>
+      <div class="prices" id="todayPrices"></div>
+      <div class="prices" id="todayNote" style="font-size:13px;color:#6B7280;"></div>
+    </div>
+    <div class="best">Best score: <b id="bestScore">0</b></div>
+    <div class="press" id="startBtn">[ PRESS ENTER TO START ]</div>
+    <div class="keys-hint">
+      1&ndash;7 or click: buy a letter &nbsp;|&nbsp; A&ndash;Z: spell &nbsp;|&nbsp; Enter: sell &nbsp;|&nbsp; Backspace: undo letter<br>
+      Esc / C: clear word &nbsp;|&nbsp; P: pause &nbsp;|&nbsp; M: mute &nbsp;|&nbsp; 90 seconds, 3 rounds of 30 seconds
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="screen">
+    <div class="hud">
+      <div class="left">COINS <span id="coins">20</span><br><span class="small">TIME <span id="time">0:30</span></span></div>
+      <div class="round">ROUND <b id="roundNum">1</b> / 3<br><span class="small" id="roundNote">Market prices x1.0</span></div>
+      <div class="right">SCORE <span id="score">0</span><br><span class="small" id="rankGoal">Next rank: SHOPKEEPER at 100</span></div>
+    </div>
+    <div class="market-label">MARKET &mdash; PRESS 1&ndash;7 OR CLICK TO BUY</div>
+    <div class="market" id="market"></div>
+    <div class="hand-label">YOUR HAND (BOUGHT LETTERS)</div>
+    <div class="hand" id="hand"></div>
+    <div class="word-row">
+      <div class="current-word" id="currentWord"><span class="cursor"></span></div>
+      <div class="preview" id="preview"></div>
+      <div class="stamp" id="stamp">SOLD</div>
+    </div>
+    <div class="message" id="message"></div>
+    <div class="sold-label">SOLD WORDS</div>
+    <ul class="sold-list" id="soldList"></ul>
+    <div class="controls">A&ndash;Z spell &nbsp;|&nbsp; Enter sell &nbsp;|&nbsp; Backspace undo &nbsp;|&nbsp; Esc/C clear &nbsp;|&nbsp; P pause &nbsp;|&nbsp; M mute</div>
+  </div>
+
+  <!-- RESULTS SCREEN -->
+  <div id="resultsScreen" class="screen">
+    <h1>LEDGER CLOSED</h1>
+    <div class="subtitle">The market is closed. Here is your account.</div>
+    <div class="rating" id="rating">APPRENTICE</div>
+    <div class="result-big">SCORE <span id="finalScore">0</span></div>
+    <div class="result-line">WORDS SOLD: <b id="finalWords">0</b></div>
+    <div class="result-line">BEST WORD: <b id="finalBest">—</b></div>
+    <div class="result-line">COINS LEFT: <b id="finalCoins">0</b></div>
+    <div class="result-line" id="newBestLine" style="display:none;color:#B45309;font-weight:bold;">NEW BEST SCORE!</div>
+    <div style="text-align:center;margin-top:16px;">
+      <button class="btn" id="againBtn">[ R ] PLAY AGAIN</button>
+      <button class="btn" id="titleBtn">[ ENTER ] TITLE</button>
+    </div>
+    <div class="keys-hint" style="margin-top:10px;">Press R to play again, or Enter to return to the title screen.</div>
+  </div>
+
+  <div id="pauseOverlay"><h2>PAUSED</h2><p>Press P to resume. The clock is stopped.</p></div>
+  <div id="selftest-output"></div>
+</div>
+<script>
+"use strict";
+// ---- Built-in word list: ~600 common 3-7 letter words, hand-picked. No obscure words. ----
+var WORDS = "ABLE ACID AGED ALSO APPLE AREA ARMY AWAY BABY BACK BAD BAG BALL BANANA BAND BANK BARE BARK BARN BASE BASKET BATH BEACH BEAM BEAN BEAR BEAT BED BEE BEEN BEER BEG BELL BELT BEND BENT BEST BET BIB BIG BILL BIN BIRD BIT BITE BLACK BLOW BLUE BOAT BODY BOIL BOLD BOLT BOMB BOND BONE BOOK BOOT BORE BORN BOTH BOWL BREAD BREAK BRICK BRING BROAD BROWN BUG BULB BULL BUMP BUN BURN BURY BUS BUSH BUSY BUT BUY BYE CAB CAFE CAGE CAKE CALF CALL CALM CAME CAMP CAN CANDLE CANE CAP CAPE CAPTAIN CAR CARD CARE CART CASE CASH CAST CASTLE CAT CAVE CELL CENT CHAT CHEF CHIN CHIP CITY CLIP CLOUD CLUB COAT CODE COIN COLD COME COOK COOL COPY CORD CORE CORN COST COW CRY CUP CURE CURL CUT DAILY DAIRY DAME DANCE DARE DARK DATA DATE DAWN DAY DEAD DEAL DEAR DEBT DECK DEED DEEP DEER DENY DESERT DESK DIAL DIAMOND DICE DIE DIED DIET DIG DIM DINE DIP DIRT DISH DIVE DOCK DOE DOG DOOR DOSE DOT DOUBLE DOUBT DOVE DOWN DOZEN DRAG DRAIN DRAMA DRAW DREAM DRESS DRIFT DRILL DRINK DRIVE DROP DRUM DRUNK DRY DUCK DUE DUKE DULL DUMP DUST DUTY EACH EAGER EAGLE EARLY EARN EARTH EASE EAST EASY EAT EDGE EDIT EGG EIGHT ELBOW ELDER ELECT ELEVEN ELITE ELK ELSE EMAIL EMPTY END ENEMY ENERGY ENGINE ENJOY ENOUGH ENTER ENTRY ENVY EPIC EQUAL ERA ERROR ESSAY EVEN EVENT EVER EVERY EVIL EXAM EYE FACE FACT FAIL FAIR FAITH FALL FALSE FAME FAMILY FAN FANCY FAR FARM FAST FAT FATE FATHER FAULT FAVOR FEAR FEAST FED FEE FEED FEEL FEET FELL FENCE FEVER FEW FIELD FIG FIGHT FIGURE FILE FILL FILM FIN FINAL FIND FINE FINGER FINISH FIR FIRE FIRM FIRST FISH FIT FIX FLAG FLAME FLAT FLEET FLESH FLIGHT FLIP FLOAT FLOOD FLOOR FLOUR FLOW FLY FOCUS FOG FOLD FOLK FOLLOW FOOD FOOL FOOT FOR FORCE FOREST FORGET FORK FORM FORTH FORTUNE FORUM FOUND FOX FRAME FREE FRESH FRIDAY FRIEND FROG FROM FRONT FROST FRUIT FRY FUEL FULL FUN FUND FUNNY FUR GAG GAIN GAME GAP GARDEN GAS GATE GATHER GAVE GAZE GEAR GEM GENE GET GHOST GIANT GIFT GIG GIN GIRL GIVE GIVEN GLAD GLASS GLEAM GLIDE GLORY GLOVE GLOW GLUE GOAL GOAT GOLD GOLF GONE GOOD GOT GOVERN GRAB GRACE GRADE GRAIN GRAND GRANT GRAPE GRAPH GRASP GRASS GREAT GREEN GREET GRID GRIN GRIP GROOM GROSS GROUND GROUP GROVE GROW GUARD GUESS GUEST GUIDE GUILT GUITAR GULF GUM GUN GUST GUY HAD HAM HAPPY HAS HAT HAY HEART HEN HEY HID HIM HIP HIS HIT HOG HOLIDAY HONEY HOP HORSE HOT HOUSE HOW HUG HUM HUT ICE ILL INK INN ISLAND JAM JAR JAW JAY JET JOB JOY JUG JUNGLE KEY KID KIN KIT LAB LAD LADDER LAG LAP LAW LAY LEG LEMON LET LETTER LIBRARY LID LIE LIGHT LIP LIT LOG LOT LOW MAD MAN MAP MARKET MAY MEN MET MIRROR MIX MOB MONEY MONKEY MOP MORNING MOTHER MOUSE MUD MUG MUSIC NAP NET NEW NIGHT NOD NOR NOT NOVEL NOW NUT OAK OAR OCEAN ODD OFF OIL OLD ONE ONION OPT ORANGE ORB ORE OUR OUT OWL OWN PAD PAN PARTY PAT PAW PAY PEA PEN PER PET PIANO PIE PIG PIN PIT PLANET PLY POCKET POD POP POPULAR POT POTATO PRY PUN PURPLE PUT QUEEN RABBIT RAG RAM RAN RAP RAT RAW RAY RED RID RIG RIGHT RIM RIP RIVER ROB ROCKET ROD ROT ROW RUB RUG RUM RUN SAD SAG SALAD SAP SAT SAW SAY SCHOOL SCREW SEA SEE SET SEW SHARK SHE SHY SILVER SIP SIR SISTER SIT SIX SKI SKY SLY SNAKE SOB SON SOY SPA SPRING SPY STEAK STONE STORY STUDENT STY SUB SUGAR SUM SUMMER SUN TAB TABLE TAG TAN TAP TAR TEA TEN THE TIE TIN TIP TOE TON TOO TOP TOT TOW TOY TRAVEL TRY TUB TUG TUNNEL TWO UNCLE USE VALLEY VAN VAT VET VIA VOW VOYAGE WAG WAR WAS WATER WAX WAY WEB WED WEEKEND WET WHALE WHITE WHO WHY WIN WINDOW WINTER WIT WOE WON WORLD YAK YAM YAP YAW YELLOW YEN YES YET YOU ZIP ZOO".split(/\s+/);
+WORDS = WORDS.filter(function(w,i,a){ return w.length>=3 && w.length<=7 && /^[A-Z]+$/.test(w) && a.indexOf(w)===i; });
+var WORD_SET = {};
+WORDS.forEach(function(w){ WORD_SET[w]=true; });
+
+// ---- Prices ----
+var BASE_PRICE = {A:2,E:2,I:2,O:2,U:2,T:3,N:3,S:3,R:4,L:4,D:4,C:5,M:5,P:6,B:5,F:6,H:6,G:6,K:8,W:9,Y:8,V:10,J:11,X:12,Q:10,Z:14};
+var LENGTH_BONUS = {3:0, 4:5, 5:12, 6:20, 7:30};
+var ROUND_MULT = [1.0, 1.2, 1.5];
+var ROUND_SECONDS = 30;
+var START_COINS = 20;
+
+function mulberry32(seed){ return function(){ seed|=0; seed=(seed+0x6D2B79F5)|0; var t=Math.imul(seed^(seed>>>15),1|seed); t=(t+Math.imul(t^(t>>>7),61|t))^t; return ((t^(t>>>14))>>>0)/4294967296; }; }
+function dateSeed(d){ d = d || new Date(); return d.getFullYear()*10000 + (d.getMonth()+1)*100 + d.getDate(); }
+function todayString(d){ d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+
+function priceFor(letter, round, seed){
+  var rng = mulberry32(seed*1000 + round*97 + letter.charCodeAt(0)*13);
+  var variation = Math.floor(rng()*3) - 1; // -1, 0, +1
+  var p = Math.round(BASE_PRICE[letter] * ROUND_MULT[round-1]) + variation;
+  return Math.max(1, p);
+}
+
+// Market: 7 cards, duplicates allowed (cap 2 per letter), at least 2 vowels.
+function makeMarket(round, seed){
+  var rng = mulberry32(seed*31 + round*1013);
+  var vowels = ["A","E","I","O","U"];
+  var weighted = "AEIOU".split("").concat("TN SRLD".replace(/ /g,"").split("")).concat("TN SRLD".replace(/ /g,"").split(""))
+    .concat("CMPB FHG".replace(/ /g,"").split("")).concat("KWYVJXQZ".split(""));
+  var letters = [], counts = {};
+  function draw(pool){
+    for (var tries=0; tries<50; tries++){
+      var L = pool[Math.floor(rng()*pool.length)];
+      if ((counts[L]||0) < 2){ counts[L]=(counts[L]||0)+1; return L; }
+    }
+    return pool[Math.floor(rng()*pool.length)];
+  }
+  letters.push(draw(vowels)); letters.push(draw(vowels));
+  while (letters.length < 7) letters.push(draw(weighted));
+  // shuffle
+  for (var i=letters.length-1; i>0; i--){ var j=Math.floor(rng()*(i+1)); var t=letters[i]; letters[i]=letters[j]; letters[j]=t; }
+  return letters.map(function(L){ return { letter:L, price:priceFor(L, round, seed), bought:false }; });
+}
+
+function lengthBonus(len){ return len>=7 ? 30 : (LENGTH_BONUS[len] || 0); }
+function wordScore(word, round){
+  var letters = word.split("");
+  var letterSum = letters.reduce(function(s,L){ return s + (BASE_PRICE[L]||0); }, 0);
+  var bonus = lengthBonus(word.length);
+  var total = letterSum + bonus;
+  if (round === 3) total = total * 2;
+  return { letterSum: letterSum, bonus: bonus, total: total, doubled: round === 3 };
+}
+function rankFor(score){
+  if (score >= 300) return "LETTER TYCOON";
+  if (score >= 200) return "WORD MERCHANT";
+  if (score >= 100) return "SHOPKEEPER";
+  return "APPRENTICE";
+}
+function nextRank(score){
+  if (score >= 300) return "Top rank reached";
+  if (score >= 200) return "Next rank: LETTER TYCOON at 300";
+  if (score >= 100) return "Next rank: WORD MERCHANT at 200";
+  return "Next rank: SHOPKEEPER at 100";
+}
+
+// ---- State ----
+var state = {
+  screen: "title", round: 1, coins: START_COINS, score: 0,
+  market: [], hand: [], current: [], sold: [],
+  message: "", messageKind: "", paused: false, muted: false,
+  roundEndsAt: 0, remainingMs: ROUND_SECONDS*1000, over: false,
+  best: 0, stampTimer: 0, startedAt: 0
+};
+try { state.best = parseInt(localStorage.getItem("letterLedgerBest") || "0", 10) || 0; } catch(e){ state.best = 0; }
+
+// ---- DOM helpers (guarded so Node vm stub works) ----
+function el(id){ return document.getElementById(id); }
+function showScreen(name){
+  state.screen = name;
+  ["titleScreen","gameScreen","resultsScreen"].forEach(function(id){
+    var n = el(id); if (n) n.classList.toggle("active", id === name + "Screen");
+  });
+}
+
+// ---- Audio: Web Audio synth only, no files ----
+var audioCtx = null;
+function beep(freq, dur, type, vol, when){
+  if (state.muted) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    var t = audioCtx.currentTime + (when || 0);
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || 0.12, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t); o.stop(t + dur);
+  } catch(e){ /* audio unavailable: play silently */ }
+}
+function soundBuy(){ beep(880, 0.08, "sine", 0.12); }
+function soundSell(){ beep(523, 0.12, "sine", 0.14); beep(659, 0.12, "sine", 0.14, 0.08); beep(784, 0.18, "sine", 0.14, 0.16); }
+function soundFail(){ beep(220, 0.15, "square", 0.08); }
+
+// ---- Game flow ----
+function newMarket(round){ state.market = makeMarket(round, dateSeed()); }
+function startGame(){
+  state.round = 1; state.coins = START_COINS; state.score = 0;
+  state.hand = []; state.current = []; state.sold = [];
+  state.over = false; state.paused = false;
+  setMessage("", "");
+  newMarket(1);
+  state.remainingMs = ROUND_SECONDS*1000;
+  state.roundEndsAt = Date.now() + state.remainingMs;
+  state.startedAt = Date.now();
+  showScreen("game");
+  render();
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
+}
+function advanceRound(){
+  returnWordToHand();
+  if (state.round >= 3){ endGame(); return; }
+  state.round++;
+  newMarket(state.round);
+  state.remainingMs = ROUND_SECONDS*1000;
+  state.roundEndsAt = Date.now() + state.remainingMs;
+  setMessage("Round " + state.round + " — new market, prices x" + ROUND_MULT[state.round-1].toFixed(1) + (state.round===3 ? " — CLEARANCE, scores doubled!" : ""), "ok");
+  render();
+}
+function endGame(){
+  state.over = true;
+  var isBest = state.score > state.best;
+  if (isBest){ state.best = state.score; try { localStorage.setItem("letterLedgerBest", String(state.best)); } catch(e){} }
+  var bestWord = null;
+  state.sold.forEach(function(s){ if (!bestWord || s.points > bestWord.points) bestWord = s; });
+  showScreen("results");
+  var r = el("rating"); if (r) r.textContent = rankFor(state.score);
+  var fs = el("finalScore"); if (fs) fs.textContent = state.score;
+  var fw = el("finalWords"); if (fw) fw.textContent = state.sold.length;
+  var fb = el("finalBest"); if (fb) fb.textContent = bestWord ? bestWord.word + "  " + bestWord.points : "—";
+  var fc = el("finalCoins"); if (fc) fc.textContent = state.coins;
+  var nb = el("newBestLine"); if (nb) nb.style.display = isBest && state.score > 0 ? "block" : "none";
+  render();
+}
+function togglePause(){
+  if (state.screen !== "game" || state.over) return;
+  state.paused = !state.paused;
+  if (state.paused){ state.remainingMs = Math.max(0, state.roundEndsAt - Date.now()); }
+  else { state.roundEndsAt = Date.now() + state.remainingMs; if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick); }
+  var ov = el("pauseOverlay"); if (ov) ov.classList.toggle("show", state.paused);
+}
+function tick(){
+  if (state.screen !== "game" || state.over || state.paused) return;
+  var remain = state.roundEndsAt - Date.now();
+  if (remain <= 0){ advanceRound(); if (!state.over && typeof requestAnimationFrame === "function") requestAnimationFrame(tick); return; }
+  state.remainingMs = remain;
+  var t = el("time");
+  if (t){ var s = Math.ceil(remain/1000); t.textContent = "0:" + String(s).padStart(2,"0"); }
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(tick);
+}
+
+// ---- Actions ----
+function setMessage(text, kind){ state.message = text; state.messageKind = kind || ""; var m = el("message"); if (m){ m.textContent = text; m.className = "message " + (kind || ""); } }
+function buyLetter(index){
+  if (state.screen !== "game" || state.over || state.paused) return false;
+  var card = state.market[index];
+  if (!card) return false;
+  if (card.bought){ setMessage("Already bought.", "err"); soundFail(); return false; }
+  if (state.coins < card.price){ setMessage("NOT ENOUGH COINS — " + card.letter + " costs " + card.price + ", you have " + state.coins + ".", "err"); soundFail(); return false; }
+  state.coins -= card.price;
+  card.bought = true;
+  state.hand.push(card.letter);
+  setMessage("Bought " + card.letter + " for " + card.price + " coins.", "ok");
+  soundBuy();
+  render();
+  return true;
+}
+function typeLetter(L){
+  if (state.screen !== "game" || state.over || state.paused) return false;
+  var i = state.hand.indexOf(L);
+  if (i === -1){ setMessage("NOT IN HAND — buy " + L + " from the market first.", "err"); soundFail(); return false; }
+  state.hand.splice(i, 1);
+  state.current.push(L);
+  setMessage("", "");
+  render();
+  return true;
+}
+function undoLetter(){
+  if (state.screen !== "game" || state.over || state.paused) return false;
+  var L = state.current.pop();
+  if (L === undefined) return false;
+  state.hand.push(L);
+  setMessage("", "");
+  render();
+  return true;
+}
+function returnWordToHand(){
+  while (state.current.length) state.hand.push(state.current.pop());
+}
+function clearWord(){
+  if (state.screen !== "game" || state.over || state.paused) return false;
+  returnWordToHand();
+  setMessage("", "");
+  render();
+  return true;
+}
+function sellWord(){
+  if (state.screen !== "game" || state.over || state.paused) return null;
+  var word = state.current.join("");
+  if (word.length < 3){ setMessage("TOO SHORT — need at least 3 letters.", "err"); soundFail(); render(); return null; }
+  if (!WORD_SET[word]){ setMessage("NOT IN WORD LIST — " + word + " is not in the word list.", "err"); soundFail(); render(); return null; }
+  // Letters are guaranteed available: typing only uses hand letters, each once.
+  var sc = wordScore(word, state.round);
+  state.score += sc.total;
+  state.coins += sc.total;
+  state.sold.push({ word: word, points: sc.total });
+  state.current = [];
+  var breakdown = "SOLD " + word + " — letters " + sc.letterSum + " + length bonus " + sc.bonus + (sc.doubled ? " x2 clearance" : "") + " = " + sc.total + " points and coins.";
+  setMessage(breakdown, "ok");
+  var st = el("stamp"); if (st){ st.classList.add("show"); clearTimeout(state.stampTimer); state.stampTimer = setTimeout(function(){ st.classList.remove("show"); }, 1200); }
+  soundSell();
+  render();
+  return sc;
+}
+function currentPreview(){
+  if (state.current.length === 0) return "";
+  var word = state.current.join("");
+  var sc = wordScore(word, state.round);
+  if (word.length < 3) return "Keep spelling — need 3+ letters to sell.";
+  if (!WORD_SET[word]) return "Not in the word list yet.";
+  return "Letters " + sc.letterSum + " + bonus " + sc.bonus + (sc.doubled ? " x2" : "") + " = <b>" + sc.total + " pts</b>";
+}
+
+// ---- Render ----
+function render(){
+  var c = el("coins"); if (c) c.textContent = state.coins;
+  var s = el("score"); if (s) s.textContent = state.score;
+  var rn = el("roundNum"); if (rn) rn.textContent = state.round;
+  var rnote = el("roundNote"); if (rnote) rnote.textContent = "Market prices x" + ROUND_MULT[state.round-1].toFixed(1) + (state.round===3 ? " — CLEARANCE x2 score" : "");
+  var rg = el("rankGoal"); if (rg) rg.textContent = nextRank(state.score);
+  var t = el("time"); if (t){ var sec = Math.ceil(state.remainingMs/1000); t.textContent = "0:" + String(sec).padStart(2,"0"); }
+  var mk = el("market");
+  if (mk){
+    mk.innerHTML = "";
+    state.market.forEach(function(card, i){
+      var d = document.createElement("div");
+      d.className = "card" + (card.bought ? " soldout" : "") + ((!card.bought && state.coins < card.price) ? " cant" : "");
+      d.innerHTML = '<span class="num">' + (i+1) + '</span><span class="letter">' + (card.bought ? "—" : card.letter) + '</span><span class="price">' + (card.bought ? "BOUGHT" : card.price + " coins") + '</span>';
+      d.addEventListener("click", function(){ buyLetter(i); });
+      mk.appendChild(d);
+    });
+  }
+  var hd = el("hand");
+  if (hd){
+    hd.innerHTML = "";
+    if (state.hand.length === 0){ var em = document.createElement("span"); em.className = "empty"; em.textContent = "No letters yet — buy from the market above."; hd.appendChild(em); }
+    state.hand.slice().sort().forEach(function(L){
+      var tile = document.createElement("div"); tile.className = "tile"; tile.textContent = L; hd.appendChild(tile);
+    });
+  }
+  var cw = el("currentWord");
+  if (cw) cw.innerHTML = state.current.join("") + '<span class="cursor"></span>';
+  var pv = el("preview"); if (pv) pv.innerHTML = currentPreview();
+  var sl = el("soldList");
+  if (sl){
+    sl.innerHTML = "";
+    state.sold.slice(-5).forEach(function(entry){
+      var li = document.createElement("li");
+      var w = document.createElement("span"); w.textContent = entry.word;
+      var p = document.createElement("span"); p.className = "pts"; p.textContent = "+" + entry.points;
+      li.appendChild(w); li.appendChild(p); sl.appendChild(li);
+    });
+  }
+  var bs = el("bestScore"); if (bs) bs.textContent = state.best;
+}
+
+// ---- Title screen: today's market ----
+function renderTitle(){
+  var td = el("todayDate"); if (td) td.textContent = todayString();
+  var tp = el("todayPrices");
+  if (tp){
+    var groups = [["A E I O U","Vowels 2-3"],["T N S R L D","Common 3-5"],["C M P B F H G","Mid 5-7"],["K W Y V","Rare 8-10"],["J X Q Z","Pricey 10-14"]];
+    tp.innerHTML = groups.map(function(g){ return g[0] + " &nbsp;·&nbsp; " + g[1]; }).join("<br>");
+  }
+  var tn = el("todayNote");
+  if (tn) tn.textContent = "Prices shift a little every day and every round. Round 2 x1.2, round 3 x1.5 (clearance, scores doubled).";
+  var bs = el("bestScore"); if (bs) bs.textContent = state.best;
+}
+
+// ---- Input ----
+function onKey(e){
+  var k = e.key;
+  if (state.screen === "title"){
+    if (k === "Enter"){ startGame(); }
+    return;
+  }
+  if (state.screen === "results"){
+    if (k === "r" || k === "R"){ startGame(); }
+    else if (k === "Enter"){ showScreen("title"); renderTitle(); }
+    return;
+  }
+  if (k === "p" || k === "P"){ togglePause(); return; }
+  if (k === "m" || k === "M"){ state.muted = !state.muted; setMessage(state.muted ? "Muted. Press M to unmute." : "Sound on.", "ok"); return; }
+  if (state.paused) return;
+  if (k >= "1" && k <= "7"){ buyLetter(parseInt(k, 10) - 1); return; }
+  if (k === "Enter"){ sellWord(); return; }
+  if (k === "Backspace"){ e.preventDefault(); undoLetter(); return; }
+  if (k === "Escape" || k === "c" || k === "C"){ clearWord(); return; }
+  if (/^[a-zA-Z]$/.test(k)){ typeLetter(k.toUpperCase()); return; }
+}
+if (typeof document !== "undefined" && document.addEventListener){
+  document.addEventListener("keydown", onKey);
+  var sb = el("startBtn"); if (sb) sb.addEventListener("click", startGame);
+  var ab = el("againBtn"); if (ab) ab.addEventListener("click", startGame);
+  var tb = el("titleBtn"); if (tb) tb.addEventListener("click", function(){ showScreen("title"); renderTitle(); });
+}
+renderTitle();
+render();
+
+// Expose for Node verification and self-test.
+if (typeof window !== "undefined"){
+  window.LETTER_LEDGER = {
+    state: state, WORDS: WORDS, WORD_SET: WORD_SET, BASE_PRICE: BASE_PRICE,
+    startGame: startGame, buyLetter: buyLetter, typeLetter: typeLetter,
+    undoLetter: undoLetter, clearWord: clearWord, sellWord: sellWord,
+    advanceRound: advanceRound, endGame: endGame, wordScore: wordScore,
+    rankFor: rankFor, makeMarket: makeMarket, priceFor: priceFor,
+    dateSeed: dateSeed, renderTitle: renderTitle, render: render
+  };
+}
+
+// ---- Self-test (?selftest=1) and demo states (?demo=queen / ?demo=results) ----
+function selftestLog(lines){
+  var out = lines.join("\n");
+  try { console.log(out); } catch(e){}
+  var n = el("selftest-output"); if (n) n.textContent = out;
+}
+function fixedMarket(letters){
+  return letters.map(function(L){ return { letter: L, price: BASE_PRICE[L], bought: false }; });
+}
+function runSelftest(){
+  var lines = [], fails = 0;
+  function check(name, cond, detail){
+    lines.push((cond ? "PASS" : "FAIL") + "  " + name + (detail !== undefined ? "  (" + detail + ")" : ""));
+    if (!cond) fails++;
+  }
+  try {
+    check("word list has 600+ common words", WORDS.length >= 600, WORDS.length + " words");
+    check("QUEEN in word list", !!WORD_SET["QUEEN"]);
+    check("EAT in word list", !!WORD_SET["EAT"]);
+    check("all words are 3-7 A-Z letters", WORDS.every(function(w){ return /^[A-Z]{3,7}$/.test(w); }));
+    check("base price Q=10, E=2, N=3", BASE_PRICE.Q===10 && BASE_PRICE.E===2 && BASE_PRICE.N===3);
+    check("QUEEN score round 1 = 31 (19 letters + 12 bonus)", wordScore("QUEEN",1).total===31, "got " + wordScore("QUEEN",1).total);
+    check("QUEEN score round 3 doubles to 62", wordScore("QUEEN",3).total===62, "got " + wordScore("QUEEN",3).total);
+    check("EAT score = 7 (no length bonus)", wordScore("EAT",1).total===7);
+    check("rank 0=APPRENTICE, 100=SHOPKEEPER, 200=WORD MERCHANT, 300=LETTER TYCOON",
+      rankFor(0)==="APPRENTICE" && rankFor(100)==="SHOPKEEPER" && rankFor(200)==="WORD MERCHANT" && rankFor(300)==="LETTER TYCOON");
+    check("date seed is stable for same day", dateSeed(new Date(2026,11,4))===dateSeed(new Date(2026,11,4)));
+    check("market has 7 cards, >=2 vowels", (function(){ var m=makeMarket(1,20261204); return m.length===7 && m.filter(function(c){ return "AEIOU".indexOf(c.letter)>=0; }).length>=2; })());
+
+    // Full scripted game.
+    startGame();
+    check("game starts: round 1, 20 coins, 0 score", state.round===1 && state.coins===20 && state.score===0);
+    state.market = fixedMarket(["Q","U","E","E","N","A","T"]);
+    check("buy Q U E E N costs 19, leaves 1 coin",
+      buyLetter(0) && buyLetter(1) && buyLetter(2) && buyLetter(3) && buyLetter(4) && state.coins===1, "coins=" + state.coins);
+    check("type QUEEN from hand", "QUEEN".split("").every(function(L){ return typeLetter(L); }) && state.current.join("")==="QUEEN");
+    var sc1 = sellWord();
+    check("sell QUEEN: +31 score, coins 1+31=32, 1 word sold",
+      sc1 && sc1.total===31 && state.score===31 && state.coins===32 && state.sold.length===1,
+      "score=" + state.score + " coins=" + state.coins);
+    check("sold message shows breakdown", state.message.indexOf("19")>=0 && state.message.indexOf("12")>=0, state.message);
+
+    // Failure paths.
+    state.hand = ["X","Y","Z"]; state.current = [];
+    typeLetter("X"); typeLetter("Y"); typeLetter("Z");
+    var bad = sellWord();
+    check("sell XYZ rejected: NOT IN WORD LIST, score unchanged",
+      bad===null && state.message.indexOf("NOT IN WORD LIST")>=0 && state.score===31, state.message);
+    clearWord();
+    check("Esc/C clear returns letters to hand", state.current.length===0 && state.hand.length===3);
+    var coinsBefore = state.coins; state.coins = 0;
+    check("cannot buy when broke", buyLetter(5)===false && state.coins===0);
+    state.coins = coinsBefore;
+    state.hand = ["A","T"]; state.current = [];
+    typeLetter("A"); typeLetter("T");
+    var short = sellWord();
+    check("sell AT rejected: TOO SHORT", short===null && state.message.indexOf("TOO SHORT")>=0);
+    clearWord();
+
+    // Round 2: CAT.
+    advanceRound();
+    check("round 2 started", state.round===2 && state.screen==="game");
+    state.market = fixedMarket(["C","A","T","S","U","N","D"]);
+    buyLetter(0); buyLetter(1); buyLetter(2);
+    typeLetter("C"); typeLetter("A"); typeLetter("T");
+    var sc2 = sellWord();
+    check("sell CAT round 2: +10, score 41", sc2 && sc2.total===10 && state.score===41, "score=" + state.score);
+
+    // Round 3 (clearance): DOG doubled.
+    advanceRound();
+    check("round 3 started", state.round===3);
+    state.market = fixedMarket(["D","O","G","B","I","R","E"]);
+    buyLetter(0); buyLetter(1); buyLetter(2);
+    typeLetter("D"); typeLetter("O"); typeLetter("G");
+    var sc3 = sellWord();
+    check("sell DOG round 3: (12+0)x2=+24, score 65", sc3 && sc3.total===24 && state.score===65, "score=" + state.score);
+
+    endGame();
+    check("results screen shown", state.screen==="results");
+    check("rating APPRENTICE at 65", rankFor(state.score)==="APPRENTICE");
+    check("3 words sold, best word QUEEN 31",
+      state.sold.length===3 && state.sold[0].word==="QUEEN" && state.sold[0].points===31);
+    check("best score saved", state.best >= 65, "best=" + state.best);
+    lines.push("SELFTEST " + (fails===0 ? "PASS" : "FAIL") + " — " + (lines.length) + " checks, " + fails + " failures. Final score " + state.score + ", words sold " + state.sold.length + ", errors 0.");
+  } catch(err){
+    lines.push("FAIL  exception: " + (err && err.message));
+    lines.push("SELFTEST FAIL — exception thrown.");
+    try { console.error(err); } catch(e){}
+  }
+  selftestLog(lines);
+}
+function runDemo(kind){
+  if (kind === "queen"){
+    startGame();
+    state.market = fixedMarket(["Q","U","E","E","N","A","T"]);
+    buyLetter(0); buyLetter(1); buyLetter(2); buyLetter(3); buyLetter(4);
+    "QUEEN".split("").forEach(function(L){ typeLetter(L); });
+    sellWord();
+    setMessage("SOLD QUEEN — letters 19 + length bonus 12 = 31 points and coins.", "ok");
+    var st = el("stamp"); if (st) st.classList.add("show");
+  } else if (kind === "results"){
+    startGame();
+    state.score = 215; state.coins = 48;
+    state.sold = [{word:"QUEEN",points:31},{word:"GARDEN",points:52},{word:"MARKET",points:48},{word:"CLOUD",points:38},{word:"STONE",points:46}];
+    endGame();
+  }
+}
+(function initQuery(){
+  var q = "";
+  try { q = (typeof location !== "undefined" && location.search) || ""; } catch(e){}
+  if (q.indexOf("selftest=1") >= 0){ runSelftest(); }
+  else if (q.indexOf("demo=queen") >= 0){ runDemo("queen"); }
+  else if (q.indexOf("demo=results") >= 0){ runDemo("results"); }
+})();
+</script>
+</body>
+</html>
